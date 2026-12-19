@@ -23,6 +23,7 @@ jobs:
       - name: Load converted route with official Open Rails 1.6.1 parsers
         shell: powershell
         run: |
+          $ProgressPreference = 'SilentlyContinue'
           Invoke-WebRequest -UseBasicParsing https://github.com/openrails/openrails/releases/download/1.6.1/Open.Rails.1.6.1.zip -OutFile or.zip
           if ((Get-FileHash or.zip).Hash -ne '940d912e506cae361c099c210feb9edf6c44b0ebfa4a20da5701c65fe3ae4eac') { throw 'Archive checksum mismatch' }
           Expand-Archive or.zip -DestinationPath Simulator

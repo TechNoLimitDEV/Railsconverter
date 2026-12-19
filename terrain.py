@@ -1,9 +1,10 @@
 """MSTS terrain codec adapted from TechNoLimitDEV/Trainz2MSTS-Converter,
 src/trainz2msts/terrain_export.py. Support surface beneath converted track.
 """
+
 import math
 import struct
-from pathlib import Path
+
 import numpy as np
 
 MSTS_SAMPLES = 256
@@ -11,6 +12,7 @@ MSTS_SAMPLE_METRES = 8
 MSTS_TILE_METRES = 2048
 MSTS_PATCHES = 16
 TerrainError = ValueError
+
 
 def _tile_name(tile_x: int, tile_z: int) -> str:
     """Encode an MSTS terrain tile key using the established 15-level quadrant key."""
@@ -84,13 +86,17 @@ def _terrain_material(name: str) -> bytes:
         _record(154, _wide_string(filename) + struct.pack("<ii", flag0, flag1))
         for filename, flag0, flag1 in slots
     ]
-    texture_slots = _container(153, texture_records, struct.pack("<i", len(texture_records)))
+    texture_slots = _container(
+        153, texture_records, struct.pack("<i", len(texture_records))
+    )
     uv_records = [_record(156, struct.pack("<iiii", *values)) for values in uv_values]
     uv_calcs = _container(155, uv_records, struct.pack("<i", len(uv_records)))
     return _container(152, [texture_slots, uv_calcs], _wide_string(name))
 
 
-def _terrain_descriptor(tile_name: str, floor: float, scale: float, has_flags: bool) -> bytes:
+def _terrain_descriptor(
+    tile_name: str, floor: float, scale: float, has_flags: bool
+) -> bytes:
     sample_children = [
         _record(140, struct.pack("<i", MSTS_SAMPLES)),
         _record(141, struct.pack("<f", 0.0)),
@@ -171,36 +177,52 @@ def _validate_terrain_descriptor(data: bytes) -> None:
     containers = {136, 139, 151, 152, 153, 155, 157, 158, 159, 163}
     counted = {151, 153, 155, 158}
 
-    def validate_record(position: int, parent_end: int, depth: int = 0) -> tuple[int, int, list[int]]:
+    def validate_record(
+        position: int, parent_end: int, depth: int = 0
+    ) -> tuple[int, int, list[int]]:
         if depth > 12 or position + 9 > parent_end:
-            raise TerrainError("Внутренняя ошибка: обрезанный или слишком вложенный токен terrain.")
+            raise TerrainError(
+                "Внутренняя ошибка: обрезанный или слишком вложенный токен terrain."
+            )
         token, length = struct.unpack_from("<iI", data, position)
         if length < 1:
             raise TerrainError(f"Внутренняя ошибка: пустая длина токена {token}.")
         record_end = position + 8 + length
         if record_end > parent_end:
-            raise TerrainError(f"Внутренняя ошибка: токен {token} выходит за границы родителя.")
+            raise TerrainError(
+                f"Внутренняя ошибка: токен {token} выходит за границы родителя."
+            )
 
-        payload_start = position + 9  # token flags byte follows the 8-byte record header.
+        payload_start = (
+            position + 9
+        )  # token flags byte follows the 8-byte record header.
         child_tokens: list[int] = []
         if token in containers:
             child_position = payload_start
             expected_children = None
             if token in counted:
                 if child_position + 4 > record_end:
-                    raise TerrainError(f"Внутренняя ошибка: нет счётчика в токене {token}.")
+                    raise TerrainError(
+                        f"Внутренняя ошибка: нет счётчика в токене {token}."
+                    )
                 expected_children = struct.unpack_from("<i", data, child_position)[0]
                 child_position += 4
             elif token == 152:
                 if child_position + 2 > record_end:
-                    raise TerrainError("Внутренняя ошибка: нет длины имени terrain shader.")
+                    raise TerrainError(
+                        "Внутренняя ошибка: нет длины имени terrain shader."
+                    )
                 name_units = struct.unpack_from("<H", data, child_position)[0]
                 child_position += 2 + name_units * 2
                 if child_position > record_end:
-                    raise TerrainError("Внутренняя ошибка: обрезано имя terrain shader.")
+                    raise TerrainError(
+                        "Внутренняя ошибка: обрезано имя terrain shader."
+                    )
 
             while child_position < record_end:
-                child_position, child_token, _ = validate_record(child_position, record_end, depth + 1)
+                child_position, child_token, _ = validate_record(
+                    child_position, record_end, depth + 1
+                )
                 child_tokens.append(child_token)
             if child_position != record_end:
                 raise TerrainError(f"Внутренняя ошибка: токены {token} не выровнены.")
@@ -213,43 +235,55 @@ def _validate_terrain_descriptor(data: bytes) -> None:
 
     end, token, children = validate_record(32, len(data))
     if token != 136 or end != len(data):
-        raise TerrainError("Внутренняя ошибка: неверная длина корневого контейнера terrain.")
+        raise TerrainError(
+            "Внутренняя ошибка: неверная длина корневого контейнера terrain."
+        )
     if children != [137, 251, 138, 139, 151, 157]:
-        raise TerrainError(f"Внутренняя ошибка: неожиданный набор terrain tokens: {children}.")
+        raise TerrainError(
+            f"Внутренняя ошибка: неожиданный набор terrain tokens: {children}."
+        )
 
 
-
-def tile(x,z):
-    return math.floor((x+1024)/2048), math.floor((z+1024)/2048)
+def tile(x, z):
+    return math.floor((x + 1024) / 2048), math.floor((z + 1024) / 2048)
 
 
 def write_tile(folder, key, lines):
-    tx,tz = key
-    name = _tile_name(tx,tz)
-    x = tx*2048-1024 + np.arange(256)[None,:]*8
-    z = tz*2048+1024 - np.arange(256)[:,None]*8
+    tx, tz = key
+    name = _tile_name(tx, tz)
+    x = tx * 2048 - 1024 + np.arange(256)[None, :] * 8
+    z = tz * 2048 + 1024 - np.arange(256)[:, None] * 8
     # Reference surface for the tile, with a track bed following the source elevations.
-    center = (tx*2048,tz*2048)
-    ref = min((p for line in lines for p in line),key=lambda p: (p[0]-center[0])**2+(p[2]-center[1])**2)
-    heights = np.full((256,256),ref[1]-.24,dtype=float)
-    nearest = np.full(heights.shape, 36.)
+    center = (tx * 2048, tz * 2048)
+    ref = min(
+        (p for line in lines for p in line),
+        key=lambda p: (p[0] - center[0]) ** 2 + (p[2] - center[1]) ** 2,
+    )
+    heights = np.full((256, 256), ref[1] - 0.24, dtype=float)
+    nearest = np.full(heights.shape, 36.0)
     bed = heights.copy()
     for line in lines:
-        for (ax,ay,az),(bx,by,bz) in zip(line,line[1:]):
+        for (ax, ay, az), (bx, by, bz) in zip(line, line[1:]):
             # Only evaluate cells within 36 metres of this piece of track.
-            cols = np.where((x[0]>=min(ax,bx)-36)&(x[0]<=max(ax,bx)+36))[0]
-            rows = np.where((z[:,0]>=min(az,bz)-36)&(z[:,0]<=max(az,bz)+36))[0]
+            cols = np.where((x[0] >= min(ax, bx) - 36) & (x[0] <= max(ax, bx) + 36))[0]
+            rows = np.where(
+                (z[:, 0] >= min(az, bz) - 36) & (z[:, 0] <= max(az, bz) + 36)
+            )[0]
             if not len(cols) or not len(rows):
                 continue
-            part = np.ix_(rows,cols)
-            dx,dz = bx-ax,bz-az
-            u,v = x[:,cols]-ax,z[rows,:]-az
-            t = np.clip((u*dx+v*dz)/max(dx**2+dz**2,1e-9),0,1)
-            d = np.hypot(u-dx*t,v-dz*t)
-            bed[part] = np.where(d<nearest[part], ay+(by-ay)*t-0.24, bed[part])
-            nearest[part] = np.minimum(nearest[part],d)
-    heights += (bed-heights)*np.clip((36-nearest)/24,0,1)
+            part = np.ix_(rows, cols)
+            dx, dz = bx - ax, bz - az
+            u, v = x[:, cols] - ax, z[rows, :] - az
+            t = np.clip((u * dx + v * dz) / max(dx**2 + dz**2, 1e-9), 0, 1)
+            d = np.hypot(u - dx * t, v - dz * t)
+            bed[part] = np.where(
+                d < nearest[part], ay + (by - ay) * t - 0.24, bed[part]
+            )
+            nearest[part] = np.minimum(nearest[part], d)
+    heights += (bed - heights) * np.clip((36 - nearest) / 24, 0, 1)
     floor = math.floor(heights.min())
-    step = max(.01,(heights.max()-floor)/65534)
-    (folder/(name+'_y.raw')).write_bytes(np.rint((heights-floor)/step).astype('<u2').tobytes())
-    (folder/(name+'.t')).write_bytes(_terrain_descriptor(name,floor,step,False))
+    step = max(0.01, (heights.max() - floor) / 65534)
+    (folder / (name + "_y.raw")).write_bytes(
+        np.rint((heights - floor) / step).astype("<u2").tobytes()
+    )
+    (folder / (name + ".t")).write_bytes(_terrain_descriptor(name, floor, step, False))
