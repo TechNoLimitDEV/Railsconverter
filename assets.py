@@ -57,7 +57,7 @@ def mesh(path, texture, boxes):
  uv_points ( 1 uv_point ( 0 0 ) )
  normals ( 1 vector ( 0 1 0 ) )
  sort_vectors ( 1 vector ( 0 0 0 ) )
- colors ( 0 )
+ colours ( 0 )
  matrices ( 1 matrix HEAD1 ( 1 0 0 0 1 0 0 0 1 0 0 0 ) )
  images ( 1 image ( {texture}.ace ) )
  textures ( 1 texture ( 0 0 0 ff000000 ) )

@@ -47,6 +47,8 @@ class Conversion(unittest.TestCase):
         for f in self.out.rglob("*"):
             if f.suffix in (".tdb", ".s", ".trk", ".w", ".pat", ".dat"):
                 text = f.read_text(encoding="utf16")
+                if f.suffix == ".s":
+                    self.assertIn("colours ( 0 )", text)
                 self.assertEqual(text.count("("), text.count(")"), f.name)
 
     def test_no_overwrite(self):
